@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MineMind — AI Minecraft Bot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #000000;
+      --panel: #0a0a0a;
+      --row: rgba(255, 255, 255, 0.035);
+      --line: rgba(255, 255, 255, 0.1);
+      --line-hover: rgba(255, 255, 255, 0.28);
+      --text: #e7e9ee;
+      --muted: #8b929e;
+      --emerald: #10b981;
+      --err: #ff5555;
+      --font-sans: 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      background-image: radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.06), transparent 60%);
+      color: var(--text);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      height: 64px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+    }
+    .brand-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 2px 9px;
+      letter-spacing: 0.02em;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--row);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.running {
+      background: var(--emerald);
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.65);
+    }
+    .dot.connecting {
+      background: #f59e0b;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.5);
+    }
+    .dot.error {
+      background: var(--err);
+    }
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 24px 48px;
+      display: grid;
+      gap: 20px;
+      grid-template-columns: 440px 1fr;
+      align-items: start;
+    }
+    @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .panel-title {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 3px 0 0;
+    }
+    .panel-body { padding: 20px 22px; }
+    .step {
+      padding: 16px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .step:first-child { padding-top: 0; }
+    .step:last-of-type { border-bottom: none; padding-bottom: 0; }
+    .step-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: 1px solid var(--line-hover);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .field { margin-bottom: 10px; }
+    .field:last-child { margin-bottom: 0; }
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    input, textarea {
+      width: 100%;
+      background: #050505;
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13.5px;
+      font-family: var(--font-sans);
+      transition: border-color 0.15s ease;
+    }
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: rgba(255, 255, 255, 0.55);
+    }
+    textarea { resize: vertical; min-height: 68px; line-height: 1.45; }
+    .hint {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 5px;
+      font-family: var(--font-mono);
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+    .chip {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--row);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .chip:hover { border-color: var(--line-hover); }
+    .chip.active {
+      background: #ffffff;
+      color: #000000;
+      border-color: #ffffff;
+      font-weight: 600;
+    }
+    details {
+      margin-top: 10px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--row);
+      padding: 10px 12px;
+    }
+    summary {
+      font-size: 12px;
+      font-family: var(--font-mono);
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    details[open] summary { margin-bottom: 10px; color: var(--text); }
+    .actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+    }
+    .btn {
+      flex: 1;
+      min-height: 44px;
+      border-radius: 999px;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      border: 1px solid transparent;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: #ffffff;
+      color: #000000;
+    }
+    .btn-primary:hover { background: #e2e4e9; }
+    .btn-secondary {
+      flex: 0.45;
+      background: rgba(255, 255, 255, 0.06);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 600px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+    .stat {
+      background: var(--row);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .stat-k {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .stat-v {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 600;
+      margin-top: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .inv-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      min-height: 30px;
+    }
+    .inv-item {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--row);
+    }
+    .terminal {
+      margin-top: 8px;
+      background: #050505;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+      height: 380px;
+      overflow-y: auto;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.6;
+      color: #c9d1d9;
+      white-space: pre-wrap;
+    }
+    .toast {
+      margin-top: 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--err);
+      min-height: 16px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      MineMind
+      <span class="brand-tag">LOCAL · v1.0</span>
+    </div>
+    <div class="status-pill">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">idle</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Left: Guided 3-step setup -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="eyebrow">Control Deck</div>
+          <h1 class="panel-title">Launch a Bot</h1>
+        </div>
+        <span class="eyebrow">Keys stay local</span>
+      </div>
+      <div class="panel-body">
+        <!-- Step 1 -->
+        <div class="step">
+          <div class="step-label"><span class="step-num">1</span> Connect your server</div>
+          <div class="field">
+            <label for="host">Server address (Aternos or Java IP)</label>
+            <input id="host" placeholder="myserver.aternos.me" />
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="port">Port</label>
+              <input id="port" value="25565" />
+            </div>
+            <div class="field">
+              <label for="username">Bot name</label>
+              <input id="username" value="AIBot" />
+            </div>
+          </div>
+          <details>
+            <summary>Advanced server options</summary>
+            <div class="grid-2">
+              <div class="field">
+                <label for="version">MC Version</label>
+                <input id="version" value="1.21.4" />
+              </div>
+              <div class="field">
+                <label for="auth">Auth Mode</label>
+                <input id="auth" value="offline" placeholder="offline or microsoft" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="baseUrl">Custom Base URL (optional)</label>
+              <input id="baseUrl" placeholder="Leave blank for provider default" />
+            </div>
+          </details>
+        </div>
+
+        <!-- Step 2 -->
+        <div class="step">
+          <div class="step-label"><span class="step-num">2</span> Choose AI provider &amp; budget</div>
+          <div class="chips" id="providerChips">
+            <button type="button" class="chip active" data-provider="openrouter">OpenRouter</button>
+            <button type="button" class="chip" data-provider="airouter">AI Router</button>
+            <button type="button" class="chip" data-provider="gemini">Gemini</button>
+            <button type="button" class="chip" data-provider="openai">OpenAI</button>
+            <button type="button" class="chip" data-provider="claude">Claude</button>
+            <button type="button" class="chip" data-provider="custom">Ollama / Custom</button>
+          </div>
+          <div class="field">
+            <label for="apiKey">API Key</label>
+            <input id="apiKey" type="password" placeholder="sk-... (never sent to GitHub)" />
+          </div>
+          <label>Budget tier (auto-picks model)</label>
+          <div class="chips" id="budgetChips">
+            <button type="button" class="chip active" data-budget="5">$5 · Cheap</button>
+            <button type="button" class="chip" data-budget="15">$15 · Balanced</button>
+            <button type="button" class="chip" data-budget="30">$30+ · Max IQ</button>
+          </div>
+          <div class="field">
+            <label for="model">Model override (leave as "auto" for budget pick)</label>
+            <input id="model" value="auto" />
+            <div class="hint" id="modelPreview">Auto-pick: google/gemini-2.5-flash</div>
+          </div>
+        </div>
+
+        <!-- Step 3 -->
+        <div class="step">
+          <div class="step-label"><span class="step-num">3</span> Pick a mission</div>
+          <div class="chips" id="goalChips">
+            <button type="button" class="chip active" data-goal="Gather wood, craft tools, mine iron ore, smelt it, and equip full iron armor.">Iron Armor</button>
+            <button type="button" class="chip" data-goal="Chop 32 logs of wood and store them in your inventory.">Chop Wood</button>
+            <button type="button" class="chip" data-goal="Upgrade to iron pickaxe, dig down safely, and mine diamonds.">Mine Diamonds</button>
+            <button type="button" class="chip" data-goal="Prepare with full iron gear, obsidian, flint and steel, and gather ancient debris for netherite.">Netherite Prep</button>
+          </div>
+          <div class="field">
+            <label for="goal">Custom instructions</label>
+            <textarea id="goal">Gather wood, craft tools, mine iron ore, smelt it, and equip full iron armor.</textarea>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary" onclick="startBot()">Launch Bot</button>
+          <button class="btn btn-secondary" onclick="stopBot()">Stop</button>
+        </div>
+        <div class="toast" id="toast"></div>
+      </div>
+    </section>
+
+    <!-- Right: Live telemetry -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="eyebrow">Telemetry</div>
+          <h2 class="panel-title">Live Session</h2>
+        </div>
+        <span class="eyebrow" id="activeModel">No model active</span>
+      </div>
+      <div class="panel-body">
+        <div class="stats-grid">
+          <div class="stat">
+            <div class="stat-k">Position</div>
+            <div class="stat-v" id="pos">—</div>
+          </div>
+          <div class="stat">
+            <div class="stat-k">Health</div>
+            <div class="stat-v" id="hp">—</div>
+          </div>
+          <div class="stat">
+            <div class="stat-k">Food</div>
+            <div class="stat-v" id="food">—</div>
+          </div>
+          <div class="stat">
+            <div class="stat-k">Items</div>
+            <div class="stat-v" id="itemCount">0</div>
+          </div>
+        </div>
+
+        <div class="eyebrow">Inventory</div>
+        <div class="inv-wrap" id="inv"><span class="inv-item" style="color:var(--muted)">Empty</span></div>
+
+        <div class="eyebrow" style="margin-top:20px;">Activity Log</div>
+        <div class="terminal" id="log">Ready. Complete steps 1–3 on the left and click Launch Bot.</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let selectedProvider = 'openrouter';
+    let selectedBudget = 5;
+    let providersData = {};
+
+    function updatePreview() {
+      const p = providersData[selectedProvider];
+      const modelVal = document.getElementById('model').value.trim();
+      const el = document.getElementById('modelPreview');
+      if (modelVal && modelVal !== 'auto') {
+        el.textContent = `Using custom model: ${modelVal}`;
+        return;
+      }
+      if (!p) return;
+      const tier = selectedBudget <= 5 ? 'low' : selectedBudget <= 20 ? 'mid' : 'high';
+      el.textContent = `Auto-pick: ${p.tiers[tier]}`;
+    }
+
+    document.querySelectorAll('#providerChips .chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#providerChips .chip').forEach((c) => c.classList.remove('active'));
+        btn.classList.add('active');
+        selectedProvider = btn.dataset.provider;
+        updatePreview();
+      });
+    });
+
+    document.querySelectorAll('#budgetChips .chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#budgetChips .chip').forEach((c) => c.classList.remove('active'));
+        btn.classList.add('active');
+        selectedBudget = Number(btn.dataset.budget);
+        updatePreview();
+      });
+    });
+
+    document.querySelectorAll('#goalChips .chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#goalChips .chip').forEach((c) => c.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('goal').value = btn.dataset.goal;
+      });
+    });
+
+    document.getElementById('model').addEventListener('input', updatePreview);
+
+    fetch('/api/providers').then((r) => r.json()).then((d) => {
+      providersData = d;
+      updatePreview();
+    }).catch(() => {});
+
+    async function startBot() {
+      const toast = document.getElementById('toast');
+      toast.textContent = '';
+      const payload = {
+        username: document.getElementById('username').value,
+        version: document.getElementById('version').value,
+        host: document.getElementById('host').value,
+        port: document.getElementById('port').value,
+        auth: document.getElementById('auth').value,
+        provider: selectedProvider,
+        apiKey: document.getElementById('apiKey').value,
+        model: document.getElementById('model').value,
+        budgetUsd: selectedBudget,
+        baseUrl: document.getElementById('baseUrl').value,
+        goal: document.getElementById('goal').value,
+      };
+      const res = await fetch('/api/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        toast.textContent = data.error || 'Could not start bot.';
+      }
+    }
+
+    async function stopBot() {
+      document.getElementById('toast').textContent = '';
+      await fetch('/api/stop', { method: 'POST' });
+    }
+
+    async function poll() {
+      try {
+        const res = await fetch('/api/status');
+        const s = await res.json();
+        const dot = document.getElementById('statusDot');
+        dot.className = 'dot ' + (s.status || '');
+        document.getElementById('statusText').textContent = s.status || 'idle';
+        document.getElementById('activeModel').textContent = s.model || 'No model active';
+        document.getElementById('pos').textContent = s.position ? `${s.position.x}, ${s.position.y}, ${s.position.z}` : '—';
+        document.getElementById('hp').textContent = s.health != null ? `${s.health}/20` : '—';
+        document.getElementById('food').textContent = s.food != null ? `${s.food}/20` : '—';
+
+        const entries = Object.entries(s.inventory || {});
+        document.getElementById('itemCount').textContent = entries.reduce((sum, [, v]) => sum + v, 0);
+        const invEl = document.getElementById('inv');
+        invEl.innerHTML = entries.length
+          ? entries.map(([k, v]) => `<span class="inv-item">${v}× ${k}</span>`).join('')
+          : '<span class="inv-item" style="color:var(--muted)">Empty</span>';
+
+        const logEl = document.getElementById('log');
+        if (s.logs && s.logs.length) {
+          logEl.textContent = s.logs.join('\n');
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+      } catch (_) {}
+    }
+
+    setInterval(poll, 1500);
+    poll();
+  </script>
+</body>
+</html>

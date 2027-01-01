@@ -23,7 +23,7 @@ const ARMOR_SLOTS = {
 };
 
 const WEAPONS = [
-  'netherite_sword', 'diamond_sword', 'iron_sword', 'stone_sword', 'wooden_sword',
+  'mace', 'netherite_sword', 'diamond_sword', 'iron_sword', 'stone_sword', 'wooden_sword',
   'netherite_axe', 'diamond_axe', 'iron_axe', 'stone_axe', 'wooden_axe',
 ];
 
@@ -88,6 +88,22 @@ async function autoArmor(bot, log) {
     }
   }
   return equippedAny;
+}
+
+async function autoTotem(bot, log) {
+  const offhandSlot = bot.getEquipmentDestSlot('off-hand');
+  const current = bot.inventory.slots[offhandSlot];
+  if (current && current.name === 'totem_of_undying') return false;
+
+  const totem = bot.inventory.items().find((i) => i.name === 'totem_of_undying');
+  if (!totem) return false;
+  try {
+    await bot.equip(totem, 'off-hand');
+    if (log) log('Equipped totem_of_undying in off-hand!');
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 async function equipBestWeapon(bot) {
@@ -170,6 +186,7 @@ module.exports = {
   saveState,
   autoEat,
   autoArmor,
+  autoTotem,
   autoCombat,
   depositToChests,
   equipBestWeapon,

@@ -14,6 +14,7 @@ let fighting = false;
 let targetName = null;
 let lastPearlAt = 0;
 let lastWindAt = 0;
+let lastRangedAt = 0;
 let lastHitAt = 0;
 let pearlInFlightUntil = 0;
 let macePending = false;
@@ -40,17 +41,17 @@ function findBest(list) {
 }
 
 async function equipGroundedWeapon() {
-  const sword = findBest(SWORDS) || findBest(AXES) || findItem('mace');
-  if (sword) await bot.equip(sword, 'hand');
-  return sword?.name || null;
+  const w = findBest(SWORDS) || findBest(AXES) || findItem('mace') || findItem('trident');
+  if (w) await bot.equip(w, 'hand');
+  return w?.name || null;
 }
 
 async function throwPearlAt(target) {
   const now = Date.now();
   if (now - lastPearlAt < 6000) return false;
-  if (bot.entity.isInWater) return false; // Never spam pearls while swimming
+  if (bot.entity.isInWater) return false;
   const dy = target.position.y - bot.entity.position.y;
-  if (dy > 8) return false; // Don't waste pearls when far below a sky tower
+  if (dy > 8) return false;
   const pearl = findItem('ender_pearl');
   if (!pearl) return false;
   try {
@@ -70,6 +71,45 @@ async function throwPearlAt(target) {
   }
 }
 
+async function fireRangedAt(target, dist) {
+  const now = Date.now();
+  if (now - lastRangedAt < 1600) return false;
+  const hasArrows = bot.inventory.items().some((i) => i.name.includes('arrow'));
+
+  // Mid-range trident throw
+  if (dist >= 7 && dist <= 16) {
+    const trident = findItem('trident');
+    if (trident) {
+      try {
+        await bot.equip(trident, 'hand');
+        await bot.lookAt(target.position.offset(0, 1.4 + dist * 0.05, 0), true);
+        bot.activateItem();
+        setTimeout(() => { try { bot.deactivateItem(); } catch (_) {} }, 550);
+        lastRangedAt = now;
+        log(`Threw trident (dist ${Math.round(dist)})`);
+        return true;
+      } catch (_) {}
+    }
+  }
+
+  // Long-range bow / crossbow shot
+  if (dist > 11 && hasArrows) {
+    const ranged = findItem('crossbow') || findItem('bow');
+    if (ranged) {
+      try {
+        await bot.equip(ranged, 'hand');
+        await bot.lookAt(target.position.offset(0, 1.4 + dist * 0.06, 0), true);
+        bot.activateItem();
+        setTimeout(() => { try { bot.deactivateItem(); } catch (_) {} }, 900);
+        lastRangedAt = now;
+        log(`Fired ${ranged.name} (dist ${Math.round(dist)})`);
+        return true;
+      } catch (_) {}
+    }
+  }
+  return false;
+}
+
 async function windChargeLaunch(target) {
   const now = Date.now();
   if (now - lastWindAt < 2500 || !bot.entity.onGround) return false;
@@ -77,7 +117,6 @@ async function windChargeLaunch(target) {
   const mace = findItem('mace');
   if (!wc || !mace) return false;
   try {
-    // Steer horizontally toward target while launching
     await bot.lookAt(target.position.offset(0, 0.5, 0), true);
     await bot.equip(wc, 'hand');
     await bot.look(bot.entity.yaw, -Math.PI / 2, true);
@@ -95,7 +134,7 @@ async function windChargeLaunch(target) {
   }
 }
 
-// Fast 50ms airborne tracker: steers toward target and swings mace at peak fall
+// Fast 50ms airborne mace-smash tracker
 setInterval(async () => {
   if (!fighting || !targetName || !bot.entity || !macePending) return;
   const target = bot.players[targetName]?.entity;
@@ -129,7 +168,7 @@ setInterval(async () => {
 
 bot.once('spawn', () => {
   bot.pathfinder.setMovements(new Movements(bot));
-  log('PvP v1.6 ready (HT1 mace: pearl->wind combo, airborne steering, sword/mace swap, axe break, totem)!');
+  log('PvP v1.7 ready (Full Arsenal: sword/axe/mace/trident/bow/crossbow/wind/pearls/totem)!');
 });
 
 bot.on('chat', (username, message) => {
@@ -157,11 +196,11 @@ bot.on('chat', (username, message) => {
     autoArmor(bot, log)
       .then(() => autoTotem(bot, log))
       .then(() => equipGroundedWeapon())
-      .then((w) => log(`Grounded: ${w || 'none'} | Mace: ${!!findItem('mace')} | Pearl: ${!!findItem('ender_pearl')} | Wind: ${!!findItem('wind_charge')}`));
+      .then((w) => log(`Main: ${w || 'none'} | Mace:${!!findItem('mace')} Trident:${!!findItem('trident')} Bow:${!!findItem('bow')} Xbow:${!!findItem('crossbow')} Wind:${!!findItem('wind_charge')} Pearl:${!!findItem('ender_pearl')}`));
   }
 });
 
-// Grounded combat & combo loop
+// Full-arsenal combat & movement loop
 setInterval(async () => {
   if (!bot.entity) return;
   await autoArmor(bot);
@@ -177,7 +216,6 @@ setInterval(async () => {
 
   const dist = target.position.distanceTo(bot.entity.position);
   try {
-    // Swim up water streams when below target
     if (bot.entity.isInWater && target.position.y > bot.entity.position.y + 1) {
       bot.pathfinder.setGoal(null);
       await bot.lookAt(target.position.offset(0, 1.0, 0), false);
@@ -188,22 +226,21 @@ setInterval(async () => {
       bot.setControlState('jump', false);
     }
 
-    // Chain wind-charge immediately after pearl lands
     if (chainWindAfterPearl && dist <= 7.5) {
       chainWindAfterPearl = false;
       if (await windChargeLaunch(target)) return;
     }
 
     if (dist > 14 && await throwPearlAt(target)) return;
+    if (await fireRangedAt(target, dist)) return;
     if (dist >= 3.2 && dist <= 6.8 && await windChargeLaunch(target)) return;
 
     if (dist > 3.2) {
       bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true);
     } else if (now - lastHitAt >= 625) {
       bot.pathfinder.setGoal(null);
-      // Stun/shield-break swap: use axe if we have one every few hits, otherwise sword
       const axe = findBest(AXES);
-      const weapon = (axe && Math.random() < 0.25) ? axe : (findBest(SWORDS) || findItem('mace'));
+      const weapon = (axe && Math.random() < 0.25) ? axe : (findBest(SWORDS) || findItem('mace') || findItem('trident'));
       if (weapon) await bot.equip(weapon, 'hand');
       await bot.lookAt(target.position.offset(0, 1.4, 0), false);
       bot.attack(target);

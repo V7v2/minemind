@@ -47,7 +47,7 @@ function findBest(list) {
 
 async function preGap() {
   const now = Date.now();
-  if (bot.health > 14 || now - lastGapAt < 6000) return false;
+  if (bot.health > 16 || now - lastGapAt < 4500) return false;
   const gap = findBest(GAPPLES);
   if (!gap) return false;
   try {
@@ -86,7 +86,7 @@ function updateStrafe(active) {
 
 async function throwPearlAt(target, escape = false) {
   const now = Date.now();
-  if (now - lastPearlAt < 5500 || bot.entity.isInWater) return false;
+  if (now - lastPearlAt < 3200 || bot.entity.isInWater) return false;
   const dy = target.position.y - bot.entity.position.y;
   if (!escape && dy > 8) return false;
   const pearl = findItem('ender_pearl');
@@ -116,10 +116,10 @@ async function throwPearlAt(target, escape = false) {
 
 async function fireRangedAt(target, dist) {
   const now = Date.now();
-  if (now - lastRangedAt < 1700) return false;
+  if (now - lastRangedAt < 1100) return false;
   const hasArrows = bot.inventory.items().some((i) => i.name.includes('arrow'));
 
-  if (dist >= 7 && dist <= 16) {
+  if (dist >= 5.5 && dist <= 18) {
     const trident = findItem('trident');
     if (trident) {
       try {
@@ -153,7 +153,7 @@ async function fireRangedAt(target, dist) {
 
 async function windChargeLaunch(target) {
   const now = Date.now();
-  if (now - lastWindAt < 2500 || !bot.entity.onGround) return false;
+  if (now - lastWindAt < 1350 || !bot.entity.onGround) return false;
   const wc = findItem('wind_charge');
   const mace = findItem('mace');
   if (!wc || !mace) return false;
@@ -187,7 +187,7 @@ setInterval(async () => {
     return;
   }
 
-  const falling = !bot.entity.onGround && bot.entity.velocity.y < -0.06;
+  const falling = !bot.entity.onGround && bot.entity.velocity.y < -0.04;
   const dist = target.position.distanceTo(bot.entity.position);
   try {
     // Wind-charge cancel: break fatal fall if missing target mid-air
@@ -205,7 +205,7 @@ setInterval(async () => {
 
     await bot.lookAt(target.position.offset(0, 1.3, 0), true);
     if (dist > 2.0) bot.setControlState('forward', true);
-    if (falling && dist <= 4.3) {
+    if (falling && dist <= 4.8) {
       const axe = findBest(AXES);
       const mace = findItem('mace');
       if (mace) {
@@ -338,7 +338,7 @@ setInterval(async () => {
       console.log(`[MASTER] Hit #${hitCount} (${weapon?.name || 'fist'}) | HP: ${Math.round(bot.health)}/20 | strafe=${strafeDir}`);
     }
   } catch (_) {}
-}, 200);
+}, 150);
 
 bot.on('death', () => {
   fighting = false;

@@ -12,15 +12,70 @@ bot.loadPlugin(pathfinder);
 
 let fighting = false;
 let targetName = null;
+let lastPearlAt = 0;
+let lastWindAt = 0;
 
 function log(msg) {
   console.log(`[PVP] ${msg}`);
   try { bot.chat(msg.slice(0, 200)); } catch (_) {}
 }
 
+function findItem(name) {
+  return bot.inventory.items().find((i) => i.name === name);
+}
+
+async function throwPearlAt(target) {
+  const now = Date.now();
+  if (now - lastPearlAt < 3500) return false;
+  const pearl = findItem('ender_pearl');
+  if (!pearl) return false;
+  try {
+    await bot.equip(pearl, 'hand');
+    await bot.lookAt(target.position.offset(0, 1.5, 0), false);
+    bot.activateItem();
+    lastPearlAt = now;
+    log(`Threw ender_pearl at ${targetName}!`);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function windChargeLaunch() {
+  const now = Date.now();
+  if (now - lastWindAt < 2500 || !bot.entity.onGround) return false;
+  const wc = findItem('wind_charge');
+  if (!wc) return false;
+  try {
+    await bot.equip(wc, 'hand');
+    await bot.look(bot.entity.yaw, -Math.PI / 2.2, false);
+    bot.setControlState('jump', true);
+    bot.activateItem();
+    setTimeout(() => bot.setControlState('jump', false), 250);
+    lastWindAt = now;
+    log('Wind-charge launched for mace smash!');
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function swapAndHit(target) {
+  const falling = !bot.entity.onGround && bot.entity.velocity.y < -0.05;
+  const mace = findItem('mace');
+  if (falling && mace) {
+    await bot.equip(mace, 'hand');
+  } else {
+    await equipBestWeapon(bot);
+  }
+  await bot.lookAt(target.position.offset(0, 1.4, 0), false);
+  bot.attack(target);
+  console.log(`[PVP] Hit ${targetName} (${falling && mace ? 'MACE SMASH' : 'melee'}) | Bot HP: ${Math.round(bot.health)}/20`);
+}
+
 bot.once('spawn', () => {
   bot.pathfinder.setMovements(new Movements(bot));
-  log('PvP bot ready (totem + mace enabled)! Give me a kit, then say !fight or !stop.');
+  log('PvP v1.4 ready (totem + mace swap + wind charge + pearls)! Say !fight or !stop.');
 });
 
 bot.on('chat', (username, message) => {
@@ -31,7 +86,7 @@ bot.on('chat', (username, message) => {
   if (cmd === '!fight') {
     targetName = username;
     fighting = true;
-    log(`Engaging ${username}! (Standard vanilla cooldown, mace + totem ready)`);
+    log(`Engaging ${username}! (totem + mace + wind charge + pearls)`);
   } else if (cmd === '!stop') {
     fighting = false;
     targetName = null;
@@ -44,7 +99,7 @@ bot.on('chat', (username, message) => {
     autoArmor(bot, log)
       .then(() => autoTotem(bot, log))
       .then(() => equipBestWeapon(bot))
-      .then((w) => log(`Equipped weapon: ${w || 'none'}`));
+      .then((w) => log(`Equipped: ${w || 'none'} | Pearl: ${!!findItem('ender_pearl')} | WindCharge: ${!!findItem('wind_charge')}`));
   }
 });
 
@@ -58,16 +113,16 @@ setInterval(async () => {
   const target = bot.players[targetName]?.entity;
   if (!target) return;
 
-  await equipBestWeapon(bot);
   const dist = target.position.distanceTo(bot.entity.position);
   try {
-    await bot.lookAt(target.position.offset(0, 1.4, 0), false);
-    if (dist > 3.1) {
+    if (dist > 10 && await throwPearlAt(target)) return;
+    if (dist >= 3.2 && dist <= 7 && findItem('mace') && await windChargeLaunch()) return;
+
+    if (dist > 3.2) {
       bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true);
     } else {
       bot.pathfinder.setGoal(null);
-      bot.attack(target);
-      console.log(`[PVP] Hit ${targetName} | Bot HP: ${Math.round(bot.health)}/20`);
+      await swapAndHit(target);
     }
   } catch (_) {}
 }, 650);

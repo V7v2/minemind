@@ -6,6 +6,7 @@ const { pathfinder, Movements, goals } = require('mineflayer-pathfinder');
 const mcDataLoader = require('minecraft-data');
 const { Vec3 } = require('vec3');
 const { PROVIDER_DEFAULTS, selectModel, callLLM } = require('./providers');
+const { loadState, saveState, autoEat, autoArmor, autoCombat, depositToChests } = require('./skills');
 
 const PORT = parseInt(process.env.GUI_PORT || '3030', 10);
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -155,6 +156,10 @@ async function executeAction(bot, mcData, act) {
       return 'Smelted batch in furnace.';
     }
 
+    if (act.action === 'deposit') {
+      return await depositToChests(bot, act.items || null, pushLog);
+    }
+
     if (act.action === 'wander') {
       const p = bot.entity.position;
       const dx = (Math.random() - 0.5) * 24;
@@ -228,9 +233,21 @@ function startBot(cfg) {
     pushLog(`Spawned at ${bot.entity.position.floored().toString()}`);
 
     const history = [];
+    const saved = loadState();
+    if (!saved.home) {
+      const p = bot.entity.position.floored();
+      saved.home = { x: p.x, y: p.y, z: p.z };
+      saveState(saved);
+    }
     let lastResult = 'Just spawned.';
 
     while (botRunning && activeBot === bot) {
+      // Zero-cost survival reflexes before calling the LLM
+      await autoEat(bot, pushLog);
+      await autoArmor(bot, pushLog);
+      const fought = await autoCombat(bot, pushLog);
+      if (fought) continue;
+
       const pos = bot.entity.position.floored();
       lastPosition = { x: pos.x, y: pos.y, z: pos.z };
       lastHealth = Math.round(bot.health);

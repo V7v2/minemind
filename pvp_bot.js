@@ -47,7 +47,10 @@ async function equipGroundedWeapon() {
 
 async function throwPearlAt(target) {
   const now = Date.now();
-  if (now - lastPearlAt < 4500) return false;
+  if (now - lastPearlAt < 6000) return false;
+  if (bot.entity.isInWater) return false; // Never spam pearls while swimming
+  const dy = target.position.y - bot.entity.position.y;
+  if (dy > 8) return false; // Don't waste pearls when far below a sky tower
   const pearl = findItem('ender_pearl');
   if (!pearl) return false;
   try {
@@ -174,6 +177,17 @@ setInterval(async () => {
 
   const dist = target.position.distanceTo(bot.entity.position);
   try {
+    // Swim up water streams when below target
+    if (bot.entity.isInWater && target.position.y > bot.entity.position.y + 1) {
+      bot.pathfinder.setGoal(null);
+      await bot.lookAt(target.position.offset(0, 1.0, 0), false);
+      bot.setControlState('jump', true);
+      bot.setControlState('forward', true);
+      return;
+    } else if (!macePending) {
+      bot.setControlState('jump', false);
+    }
+
     // Chain wind-charge immediately after pearl lands
     if (chainWindAfterPearl && dist <= 7.5) {
       chainWindAfterPearl = false;

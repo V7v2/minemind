@@ -190,17 +190,36 @@ setInterval(async () => {
   const falling = !bot.entity.onGround && bot.entity.velocity.y < -0.06;
   const dist = target.position.distanceTo(bot.entity.position);
   try {
+    // Wind-charge cancel: break fatal fall if missing target mid-air
+    if (bot.entity.velocity.y < -1.15 && dist > 6.0) {
+      const wc = findItem('wind_charge');
+      if (wc) {
+        await bot.equip(wc, 'hand');
+        await bot.look(bot.entity.yaw, -Math.PI / 2, true);
+        bot.activateItem();
+        macePending = false;
+        log(`Wind-charge fall cancel (vy=${bot.entity.velocity.y.toFixed(2)})`);
+        return;
+      }
+    }
+
     await bot.lookAt(target.position.offset(0, 1.3, 0), true);
     if (dist > 2.0) bot.setControlState('forward', true);
     if (falling && dist <= 4.3) {
+      const axe = findBest(AXES);
       const mace = findItem('mace');
       if (mace) {
+        // Stun-slam swap: axe -> mace right before impact
+        if (axe) {
+          await bot.equip(axe, 'hand');
+          bot.attack(target);
+        }
         await bot.equip(mace, 'hand');
         bot.attack(target);
         lastHitAt = Date.now();
         macePending = false;
         bot.setControlState('forward', false);
-        log(`MACE SMASH! (vy=${bot.entity.velocity.y.toFixed(2)}) | HP: ${Math.round(bot.health)}/20`);
+        log(`STUN SLAM! (vy=${bot.entity.velocity.y.toFixed(2)}) | HP: ${Math.round(bot.health)}/20`);
       }
     }
   } catch (_) {}
@@ -258,6 +277,15 @@ setInterval(async () => {
 
   const dist = target.position.distanceTo(bot.entity.position);
   try {
+    // Counter-mace dodge when opponent is dive-bombing
+    if (target.velocity.y < -0.55 && dist < 6.0 && bot.entity.onGround) {
+      bot.setControlState('back', true);
+      updateStrafe(true);
+      setTimeout(() => bot.setControlState('back', false), 350);
+      log('Counter-mace dodge!');
+      return;
+    }
+
     // Low-HP pearl reset
     if (bot.health <= 5 && await throwPearlAt(target, true)) return;
     // Early pre-gap healing

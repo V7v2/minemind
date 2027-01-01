@@ -7,6 +7,8 @@ const mcDataLoader = require('minecraft-data');
 const { Vec3 } = require('vec3');
 const { PROVIDER_DEFAULTS, selectModel, callLLM } = require('./providers');
 const { loadState, saveState, autoEat, autoArmor, autoCombat, depositToChests } = require('./skills');
+const { getOrCreatePlan, getCurrentMilestone, completeCurrentMilestone } = require('./planner');
+const { stripMine, buildBeaconPyramid } = require('./skills_mega');
 
 const PORT = parseInt(process.env.GUI_PORT || '3030', 10);
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -158,6 +160,14 @@ async function executeAction(bot, mcData, act) {
 
     if (act.action === 'deposit') {
       return await depositToChests(bot, act.items || null, pushLog);
+    }
+
+    if (act.action === 'strip_mine') {
+      return await stripMine(bot, act.length || 16, pushLog);
+    }
+
+    if (act.action === 'build_beacon') {
+      return await buildBeaconPyramid(bot, act.origin || null, act.layers || 4, act.block || 'netherite_block', pushLog);
     }
 
     if (act.action === 'wander') {

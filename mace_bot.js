@@ -21,6 +21,10 @@ let macePending = false;
 let chainWindAfterPearl = false;
 let strafeDir = 'left';
 let lastStrafeAt = 0;
+let lastElytraAt = 0;
+let elytraDiving = false;
+
+const CHESTPLATES = ['netherite_chestplate', 'diamond_chestplate', 'iron_chestplate', 'golden_chestplate', 'chainmail_chestplate', 'leather_chestplate'];
 
 const AXES = ['netherite_axe', 'diamond_axe', 'iron_axe', 'stone_axe', 'wooden_axe'];
 const SWORDS = ['netherite_sword', 'diamond_sword', 'iron_sword', 'stone_sword', 'wooden_sword'];
@@ -89,6 +93,42 @@ async function throwPearlAt(target, escape = false) {
   }
 }
 
+async function elytraDiveBomb(target) {
+  const now = Date.now();
+  if (now - lastElytraAt < 4500 || !bot.entity.onGround) return false;
+  const elytra = findItem('elytra');
+  const rocket = findItem('firework_rocket');
+  const mace = findItem('mace');
+  if (!elytra || !rocket || !mace) return false;
+  try {
+    await bot.equip(elytra, 'torso');
+    await bot.equip(rocket, 'hand');
+    await bot.lookAt(target.position.offset(0, 14, 0), true);
+    bot.setControlState('jump', true);
+    setTimeout(() => {
+      try {
+        bot.setControlState('jump', false);
+        bot.activateItem(); // fire rocket upward
+      } catch (_) {}
+    }, 180);
+    lastElytraAt = now;
+    elytraDiving = true;
+    macePending = true;
+    log('ELYTRA DIVE-BOMB LAUNCH!');
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function restoreChestplate() {
+  const cp = findBest(CHESTPLATES);
+  if (cp) {
+    try { await bot.equip(cp, 'torso'); } catch (_) {}
+  }
+  elytraDiving = false;
+}
+
 async function windLaunch(target) {
   const now = Date.now();
   if (now - lastWindAt < 1800 || !bot.entity.onGround) return false;
@@ -143,10 +183,11 @@ setInterval(async () => {
     await bot.lookAt(target.position.offset(0, 1.3, 0), true);
     if (dist > 1.8) bot.setControlState('forward', true);
 
-    if (!bot.entity.onGround && vy < -0.30 && dist <= 5.0) {
+    if (!bot.entity.onGround && vy < -0.30 && dist <= 5.2) {
       const axe = findBest(AXES);
       const mace = findItem('mace');
       if (mace) {
+        if (elytraDiving) await restoreChestplate();
         if (axe) {
           await bot.equip(axe, 'hand');
           bot.attack(target);
@@ -231,6 +272,7 @@ setInterval(async () => {
       if (await windLaunch(target)) return;
     }
     if (dist > 14 && await throwPearlAt(target)) return;
+    if (dist >= 6.0 && dist <= 14 && await elytraDiveBomb(target)) return;
     if (dist >= 4.5 && dist <= 11 && await windLaunch(target)) return;
 
     if (dist > 3.2) {

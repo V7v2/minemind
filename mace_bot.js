@@ -91,7 +91,7 @@ async function throwPearlAt(target, escape = false) {
 
 async function windLaunch(target) {
   const now = Date.now();
-  if (now - lastWindAt < 1050 || !bot.entity.onGround) return false;
+  if (now - lastWindAt < 1800 || !bot.entity.onGround) return false;
   const wc = findItem('wind_charge');
   const mace = findItem('mace');
   if (!wc || !mace) return false;
@@ -143,7 +143,7 @@ setInterval(async () => {
     await bot.lookAt(target.position.offset(0, 1.3, 0), true);
     if (dist > 1.8) bot.setControlState('forward', true);
 
-    if (!bot.entity.onGround && vy < -0.04 && dist <= 5.0) {
+    if (!bot.entity.onGround && vy < -0.30 && dist <= 5.0) {
       const axe = findBest(AXES);
       const mace = findItem('mace');
       if (mace) {
@@ -243,11 +243,22 @@ setInterval(async () => {
       }
       bot.setControlState('left', strafeDir === 'left');
       bot.setControlState('right', strafeDir === 'right');
-      const w = findBest(AXES) || findBest(SWORDS) || findItem('mace');
+      const useAxe = (Date.now() % 4000) < 650 && findBest(AXES);
+      const w = useAxe ? findBest(AXES) : (findBest(SWORDS) || findItem('mace'));
       if (w) await bot.equip(w, 'hand');
+      if (!useAxe && bot.entity.onGround && bot.health > 8) {
+        bot.setControlState('jump', true);
+        setTimeout(() => bot.setControlState('jump', false), 140);
+      }
       await bot.lookAt(target.position.offset(0, 1.5, 0), false);
       bot.attack(target);
       lastHitAt = now;
+      bot.setControlState('sprint', false);
+      bot.setControlState('forward', false);
+      setTimeout(() => {
+        bot.setControlState('forward', true);
+        bot.setControlState('sprint', true);
+      }, 60);
     }
   } catch (_) {}
 }, 140);

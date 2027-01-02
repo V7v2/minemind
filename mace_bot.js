@@ -47,6 +47,27 @@ function findBest(list) {
   return null;
 }
 
+function leadPos(target, leadTicks = 6, yOffset = 1.3) {
+  const v = target.velocity || { x: 0, y: 0, z: 0 };
+  return target.position.offset(v.x * leadTicks, yOffset + Math.max(0, v.y * leadTicks * 0.5), v.z * leadTicks);
+}
+
+function isTargetShielding(target) {
+  if (!target) return false;
+  // Mineflayer entity metadata flag 8 is active hand item use; check off-hand/main-hand shield
+  const using = Boolean(target.metadata && (target.metadata[8] & 0x01));
+  const held = target.heldItem?.name === 'shield';
+  const off = target.equipment?.[1]?.name === 'shield';
+  return using && (held || off);
+}
+
+function getWeaponCooldown(name) {
+  if (!name) return 625;
+  if (name.includes('axe')) return 1000;
+  if (name.includes('mace')) return 1667;
+  return 625;
+}
+
 async function preGap() {
   const now = Date.now();
   if (bot.health > 9 || now - lastGapAt < 10000) return false;
@@ -79,7 +100,8 @@ async function throwPearlAt(target, escape = false) {
     } else {
       const dist = target.position.distanceTo(bot.entity.position);
       const arcY = Math.min(dist * 0.14, 4.5);
-      await bot.lookAt(target.position.offset(0, 1.5 + arcY, 0), true);
+      const lead = leadPos(target, Math.min(12, Math.max(4, dist * 0.45)), 1.5 + arcY);
+      await bot.lookAt(lead, true);
       chainWindAfterPearl = true;
       log(`Pearl -> wind-charge smash (dist ${Math.round(dist)})`);
     }
@@ -180,7 +202,7 @@ setInterval(async () => {
       }
     }
 
-    await bot.lookAt(target.position.offset(0, 1.3, 0), true);
+    await bot.lookAt(leadPos(target, 5, 1.3), true);
     if (dist > 1.8) bot.setControlState('forward', true);
 
     if (!bot.entity.onGround && vy < -0.30 && dist <= 5.2) {
@@ -188,7 +210,7 @@ setInterval(async () => {
       const mace = findItem('mace');
       if (mace) {
         if (elytraDiving) await restoreChestplate();
-        if (axe) {
+        if (axe && isTargetShielding(target)) {
           await bot.equip(axe, 'hand');
           bot.attack(target);
         }
@@ -276,22 +298,26 @@ setInterval(async () => {
 
     if (dist > 3.2) {
       bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true);
-    } else if (now - lastHitAt >= 625) {
+    } else {
+      const shieldUp = isTargetShielding(target);
+      const axe = findBest(AXES);
+      const w = (shieldUp && axe) ? axe : (findBest(SWORDS) || findItem('mace'));
+      const cd = getWeaponCooldown(w?.name);
+      if (now - lastHitAt < cd) return;
+
       bot.pathfinder.setGoal(null);
-      if (now - lastStrafeAt > 900) {
+      if (now - lastStrafeAt > 850) {
         strafeDir = strafeDir === 'left' ? 'right' : 'left';
         lastStrafeAt = now;
       }
       bot.setControlState('left', strafeDir === 'left');
       bot.setControlState('right', strafeDir === 'right');
-      const useAxe = (Date.now() % 4000) < 650 && findBest(AXES);
-      const w = useAxe ? findBest(AXES) : (findBest(SWORDS) || findItem('mace'));
       if (w) await bot.equip(w, 'hand');
-      if (!useAxe && bot.entity.onGround && bot.health > 8) {
+      if (!shieldUp && bot.entity.onGround && bot.health > 8) {
         bot.setControlState('jump', true);
         setTimeout(() => bot.setControlState('jump', false), 140);
       }
-      await bot.lookAt(target.position.offset(0, 1.5, 0), false);
+      await bot.lookAt(leadPos(target, 2, 1.5), true);
       bot.attack(target);
       lastHitAt = now;
       bot.setControlState('sprint', false);

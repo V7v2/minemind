@@ -49,7 +49,7 @@ function findBest(list) {
 
 async function preGap() {
   const now = Date.now();
-  if (bot.health > 16 || now - lastGapAt < 4500) return false;
+  if (bot.health > 9 || now - lastGapAt < 10000) return false;
   const gap = findBest(GAPPLES);
   if (!gap) return false;
   try {
@@ -254,7 +254,7 @@ setInterval(async () => {
       log('Counter-mace dodge!');
       return;
     }
-    if (bot.health <= 5 && await throwPearlAt(target, true)) return;
+    if (bot.health <= 3 && await throwPearlAt(target, true)) return;
     if (await preGap()) return;
 
     if (bot.entity.isInWater && target.position.y > bot.entity.position.y + 1) {
@@ -272,7 +272,6 @@ setInterval(async () => {
       if (await windLaunch(target)) return;
     }
     if (dist > 14 && await throwPearlAt(target)) return;
-    if (dist >= 6.0 && dist <= 14 && await elytraDiveBomb(target)) return;
     if (dist >= 4.5 && dist <= 11 && await windLaunch(target)) return;
 
     if (dist > 3.2) {

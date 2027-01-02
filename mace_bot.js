@@ -226,12 +226,12 @@ setInterval(async () => {
       bot.setControlState('jump', false);
     }
 
-    if (chainWindAfterPearl && dist <= 12) {
+    if (chainWindAfterPearl && dist >= 4.5 && dist <= 11) {
       chainWindAfterPearl = false;
       if (await windLaunch(target)) return;
     }
     if (dist > 14 && await throwPearlAt(target)) return;
-    if (dist >= 2.5 && dist <= 12 && await windLaunch(target)) return;
+    if (dist >= 4.5 && dist <= 11 && await windLaunch(target)) return;
 
     if (dist > 3.2) {
       bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true);
